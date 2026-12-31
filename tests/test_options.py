@@ -844,6 +844,53 @@ def test_auto_envvar_upper_can_change_length(runner):
     assert result.output == "{'ß': 'foo'}\n"
 
 
+def test_show_envvar_error_hint_uses_auto_envvar(runner):
+    """With ``show_envvar`` and an ``auto_envvar_prefix``, the error hint names
+    the derived env var like the help output does. pallets/click#3914"""
+
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option("--port", type=int, required=True, show_envvar=True)
+    def cli(port):
+        click.echo(f"port={port}")
+
+    result = runner.invoke(cli, ["--help"])
+    assert "[env var: MYAPP_PORT" in result.output
+
+    result = runner.invoke(cli, [])
+    assert "Missing option '--port' (env var: 'MYAPP_PORT')." in result.output
+
+    result = runner.invoke(cli, ["--port", "not-an-int"])
+    assert "Invalid value for '--port' (env var: 'MYAPP_PORT')" in result.output
+
+
+def test_show_envvar_error_hint_without_auto_envvar(runner):
+    """No derived name is possible without a prefix, so the hint stays plain."""
+
+    @click.command()
+    @click.option("--port", type=int, required=True, show_envvar=True)
+    def cli(port):
+        click.echo(f"port={port}")
+
+    result = runner.invoke(cli, [])
+    assert "Missing option '--port'." in result.output
+    assert "env var" not in result.output
+
+
+def test_show_envvar_error_hint_respects_allow_from_autoenv(runner):
+    """``allow_from_autoenv=False`` opts out of the derived name."""
+
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option(
+        "--port", type=int, required=True, show_envvar=True, allow_from_autoenv=False
+    )
+    def cli(port):
+        click.echo(f"port={port}")
+
+    result = runner.invoke(cli, [])
+    assert "Missing option '--port'." in result.output
+    assert "env var" not in result.output
+
+
 @pytest.mark.parametrize(
     ("env", "expect"),
     [
